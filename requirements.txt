@@ -1,5 +1,5 @@
 scrapetube>=2.5.0
-yt-dlp>=2026.8.19
+yt-dlp>=2026.12.12
 faster-whisper>=1.1.0
 # Transitive via faster-whisper, but imported directly by src/transcriber.py to
 # probe duration and hand decoded slices to the model.

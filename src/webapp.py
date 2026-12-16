@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +19,14 @@ from .search import search_videos
 from .vectordb import close_client, get_client, ensure_collection
 from .config import COLLECTION_NAME
 
-app = FastAPI(title="UE Video Search", version="1.0.0")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    close_client()
+
+
+app = FastAPI(title="UE Video Search", version="1.0.0", lifespan=lifespan)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -28,11 +37,6 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 @app.get("/", response_class=HTMLResponse)
 async def index():
     return (STATIC_DIR / "index.html").read_text()
-
-
-@app.on_event("shutdown")
-async def shutdown_event() -> None:
-    close_client()
 
 
 # ── Search API ─────────────────────────────────────────

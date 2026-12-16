@@ -54,7 +54,7 @@ python main.py ingest
 ## Prerequisites
 
 - **Docker & Docker Compose** — for Qdrant and Ollama services
-- **Python 3.10+** — for running the application
+- **Python 3.11+** — for running the application
 - **ffmpeg** — required by Whisper and yt-dlp
 - **NVIDIA GPU** (optional) — for accelerated transcription
 

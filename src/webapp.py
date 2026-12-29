@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 
 from . import ingest_worker
@@ -30,6 +31,8 @@ app = FastAPI(title="UE Video Search", version="1.0.0", lifespan=lifespan)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 # ── Pages ──────────────────────────────────────────────
 
@@ -37,6 +40,12 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 @app.get("/", response_class=HTMLResponse)
 async def index():
     return (STATIC_DIR / "index.html").read_text()
+
+
+# Browsers request /favicon.ico at the root regardless of <link> tags.
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse(STATIC_DIR / "favicon.ico")
 
 
 # ── Search API ─────────────────────────────────────────

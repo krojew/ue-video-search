@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>UE Video Search</title>
+  <!-- The "U" emblem is the Unreal Engine logo mark, a trademark of Epic Games, Inc. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2333"/>
+      <stop offset="1" stop-color="#0e1117"/>
+    </linearGradient>
+    <linearGradient id="accent" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="212" y2="212">
+      <stop offset="0" stop-color="#6cb6ff"/>
+      <stop offset="1" stop-color="#2f81f7"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="url(#bg)" stroke="#30363d" stroke-width="2"/>
+
+  <!-- Lens glass -->
+  <circle cx="112" cy="112" r="56" fill="#2f81f7" fill-opacity="0.14"/>
+
+  <!-- Unreal Engine "U" seen through the lens -->
+  <g transform="translate(112 112) scale(0.39) translate(-337.92 -171.54)">
+    <path fill="#e6edf3" fill-rule="evenodd" d="M434.82,195h0c-2.81,13.56-15.32,48.34-55.19,67.18l-16-18-27,27.16a99.72,99.72,0,0,1-78.86-40.45,38.88,38.88,0,0,0,8.84,1.66c4.42.08,9.21-1.54,9.21-9V150.3a12.06,12.06,0,0,0-15.18-12.07c-12.5,2.86-22.5,34.07-22.5,34.07a99.25,99.25,0,0,1,34.36-76.06C291.12,80.46,309.31,75,323.13,72.86,309.48,80.64,301.8,93.34,301.8,104c0,17.09,10.32,15.07,13.38,12.55v98.92a16,16,0,0,0,2,3.49A14.59,14.59,0,0,0,329.15,225c10.34,0,23.75-11.8,23.75-11.8v-80.1c0-8.15-6.14-18-12.29-21.36,0,0,11.38-2,20.18,4.71h0a74.2,74.2,0,0,1,5.26-5.79C386.51,90.56,405.82,84.86,421.9,82h0s-29.27,23-29.27,53.8c0,22.93.59,78.84.59,78.84C404.11,225.1,420.24,210,434.82,195Z"/>
+  </g>
+
+  <!-- Magnifier ring and handle -->
+  <circle cx="112" cy="112" r="64" fill="none" stroke="url(#accent)" stroke-width="16"/>
+  <line x1="162" y1="162" x2="202" y2="202" stroke="url(#accent)" stroke-width="24" stroke-linecap="round"/>
+
+  <!-- Video play badge -->
+  <circle cx="194" cy="58" r="34" fill="#0e1117"/>
+  <circle cx="194" cy="58" r="28" fill="url(#accent)"/>
+  <path d="M187 46 L187 70 L207 58 Z" fill="#ffffff" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/>
+</svg>

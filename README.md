@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="static/icon.png" alt="UE Video Search icon" width="128" height="128">
+</p>
+
 # Unreal Engine YouTube Video Search — v2.0
 
 Fetches videos from the [Unreal Engine YouTube channel](https://www.youtube.com/unrealengine), transcribes them with faster-whisper, generates embeddings via Ollama, stores them in Qdrant, and provides semantic search with timestamped links.
@@ -326,6 +330,9 @@ curl http://localhost:11434/api/tags
 │   ├── ingest_worker.py   # Background ingestion worker
 │   └── pipeline.py        # High-level pipeline orchestration
 ├── static/
+│   ├── favicon.ico        # Browser tab icon (16/32/48 px)
+│   ├── icon.png           # Project icon (512 px, rendered from icon.svg)
+│   ├── icon.svg           # Project icon source
 │   └── index.html         # Web interface
 ├── data/                  # Audio, transcripts, and metadata
 ├── docker-compose.yml     # Multi-service setup
@@ -340,3 +347,6 @@ curl http://localhost:11434/api/tags
 3. **Custom segmentation**: Modify the `_window_segments` helper in `transcriber.py`, or tune `CHUNK_DURATION_SECONDS` / `CHUNK_OVERLAP_SECONDS` in `config.py`
 4. **Additional metadata**: Extend data structures in `vectordb.py`
 
+## Trademarks
+
+Unreal Engine and the Unreal Engine logo are trademarks or registered trademarks of Epic Games, Inc. This project is not affiliated with, sponsored by, or endorsed by Epic Games.

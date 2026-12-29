@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import Any
 
 import pytest
@@ -314,3 +315,33 @@ def test_api_stats_offloads_to_executor_thread(monkeypatch):
     assert set(info["work_threads"]).isdisjoint(set(info["loop_threads"])), (
         f"stats work ran on the loop thread: work={info['work_threads']} loop={info['loop_threads']}"
     )
+
+
+# ── Icons ─────────────────────────────────────────────────────────────
+
+
+def test_favicon_served_at_root():
+    with TestClient(webapp.app) as client:
+        resp = client.get("/favicon.ico")
+
+    assert resp.status_code == 200
+    assert resp.content == (webapp.STATIC_DIR / "favicon.ico").read_bytes()
+
+
+@pytest.mark.parametrize("name", ["icon.png", "icon.svg"])
+def test_icon_assets_served_from_static(name):
+    with TestClient(webapp.app) as client:
+        resp = client.get(f"/static/{name}")
+
+    assert resp.status_code == 200
+    assert resp.content == (webapp.STATIC_DIR / name).read_bytes()
+
+
+def test_index_icon_links_resolve():
+    with TestClient(webapp.app) as client:
+        html = client.get("/").text
+        hrefs = re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"', html)
+
+        assert hrefs, "index.html declares no icon links"
+        for href in hrefs:
+            assert client.get(href).status_code == 200, href

@@ -38,6 +38,29 @@ def _env_int(name, default, *, min_value=None, max_value=None):
     return value
 
 
+_TRUE_STRINGS = frozenset({"1", "true", "yes", "on"})
+_FALSE_STRINGS = frozenset({"0", "false", "no", "off"})
+
+
+def _env_bool(name, default):
+    """Read a boolean setting from the environment, rejecting ambiguous values.
+
+    Accepts 1/true/yes/on and 0/false/no/off (case-insensitive); an unset or
+    blank variable yields ``default``. Anything else raises ``ConfigError``
+    rather than silently falling back, so a typo cannot flip a setting.
+    """
+    raw = os.environ.get(name, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUE_STRINGS:
+        return True
+    if raw in _FALSE_STRINGS:
+        return False
+    raise ConfigError(
+        f"{name} must be a boolean (true/false, yes/no, on/off, 1/0), got {raw!r}."
+    )
+
+
 # ── Paths ──────────────────────────────────────────────
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("DATA_DIR", PROJECT_ROOT / "data"))
@@ -96,6 +119,23 @@ EMBEDDING_QUERY_TEMPLATE = os.environ.get(
 # ── Qdrant ─────────────────────────────────────────────
 QDRANT_HOST = os.environ.get("QDRANT_HOST", "localhost")
 QDRANT_PORT = _env_int("QDRANT_PORT", 6333, min_value=1, max_value=65535)
+
+# PEM CA bundle used to verify Qdrant's TLS certificate, for servers whose cert
+# is signed by a private CA rather than a publicly trusted one. Setting it
+# implies QDRANT_HTTPS. Checked here so a missing mount fails at startup with a
+# clear message instead of as an opaque error on the first ingest.
+_qdrant_ca_cert = os.environ.get("QDRANT_CA_CERT", "").strip()
+QDRANT_CA_CERT = Path(_qdrant_ca_cert) if _qdrant_ca_cert else None
+if QDRANT_CA_CERT is not None and not QDRANT_CA_CERT.is_file():
+    raise ConfigError(
+        f"QDRANT_CA_CERT must point to an existing PEM file, got {_qdrant_ca_cert!r}."
+    )
+
+# Must match the server. Plain HTTP against a TLS-only port does not fail with
+# a TLS error: the server answers with a binary TLS alert, which the HTTP
+# client reports as the cryptic "illegal request line".
+QDRANT_HTTPS = _env_bool("QDRANT_HTTPS", False) or QDRANT_CA_CERT is not None
+
 COLLECTION_NAME = os.environ.get("COLLECTION_NAME", "ue_videos")
 
 # ── Chunking ──────────────────────────────────────────

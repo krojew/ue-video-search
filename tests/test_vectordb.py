@@ -259,3 +259,63 @@ def test_existing_vector_size_named_conflicting_returns_none():
         "b": VectorParams(size=1024, distance=Distance.COSINE),
     })
     assert vectordb._existing_vector_size(client, "c") is None
+
+
+# ── Client construction must honour the TLS settings ───────────────────────
+#
+# Plain HTTP against a TLS-only Qdrant fails with "illegal request line"; a
+# private-CA cert fails verification unless that CA is handed to httpx.
+
+
+def _record_client_kwargs(monkeypatch):
+    calls = []
+
+    def _fake_client(**kwargs):
+        calls.append(kwargs)
+        return object()
+
+    monkeypatch.setattr(vectordb, "QdrantClient", _fake_client)
+    return calls
+
+
+def test_build_client_uses_plain_http_by_default(monkeypatch):
+    calls = _record_client_kwargs(monkeypatch)
+    monkeypatch.setattr(vectordb, "QDRANT_HTTPS", False)
+    monkeypatch.setattr(vectordb, "QDRANT_CA_CERT", None)
+
+    vectordb._build_client()
+
+    assert calls[0]["https"] is False
+    assert "verify" not in calls[0]
+
+
+def test_build_client_https_without_ca_uses_default_trust(monkeypatch):
+    """HTTPS alone must work for publicly-trusted certs: no custom CA needed."""
+    calls = _record_client_kwargs(monkeypatch)
+    monkeypatch.setattr(vectordb, "QDRANT_HTTPS", True)
+    monkeypatch.setattr(vectordb, "QDRANT_CA_CERT", None)
+
+    vectordb._build_client()
+
+    assert calls[0]["https"] is True
+    # No verify override: httpx falls back to its default trust store.
+    assert "verify" not in calls[0]
+
+
+def test_build_client_trusts_configured_ca(monkeypatch):
+    import ssl
+    from pathlib import Path
+
+    import certifi
+
+    calls = _record_client_kwargs(monkeypatch)
+    monkeypatch.setattr(vectordb, "QDRANT_HTTPS", True)
+    monkeypatch.setattr(vectordb, "QDRANT_CA_CERT", Path(certifi.where()))
+
+    vectordb._build_client()
+
+    assert calls[0]["https"] is True
+    ctx = calls[0]["verify"]
+    assert isinstance(ctx, ssl.SSLContext), "httpx deprecated verify=<path>"
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.cert_store_stats()["x509_ca"] > 0, "CA bundle was not loaded"

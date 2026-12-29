@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import ssl
 import threading
 import uuid
 from typing import Any
@@ -20,7 +21,14 @@ from qdrant_client.models import (
     VectorParams,
 )
 
-from .config import COLLECTION_NAME, EMBEDDING_DIM, QDRANT_HOST, QDRANT_PORT
+from .config import (
+    COLLECTION_NAME,
+    EMBEDDING_DIM,
+    QDRANT_CA_CERT,
+    QDRANT_HOST,
+    QDRANT_HTTPS,
+    QDRANT_PORT,
+)
 
 
 _client: QdrantClient | None = None
@@ -35,8 +43,23 @@ def get_client() -> QdrantClient:
     if _client is None:
         with _client_lock:
             if _client is None:
-                _client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT, timeout=300)
+                _client = _build_client()
     return _client
+
+
+def _build_client() -> QdrantClient:
+    kwargs: dict[str, Any] = {}
+    if QDRANT_CA_CERT is not None:
+        # Handed to httpx as an SSLContext: httpx deprecated `verify=<path>`.
+        # cafile replaces the default trust store, so only this CA is trusted.
+        kwargs["verify"] = ssl.create_default_context(cafile=str(QDRANT_CA_CERT))
+    return QdrantClient(
+        host=QDRANT_HOST,
+        port=QDRANT_PORT,
+        https=QDRANT_HTTPS,
+        timeout=300,
+        **kwargs,
+    )
 
 
 def close_client() -> None:

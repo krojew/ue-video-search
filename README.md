@@ -117,6 +117,8 @@ All settings can be configured via environment variables. Create a `.env` file o
 | `EMBEDDING_QUERY_TEMPLATE` | `Instruct: {instruction}\nQuery: {query}` | Format used to wrap queries. Receives `{instruction}` and `{query}`. Set to `{query}` to disable wrapping for models that don't use a query template |
 | `QDRANT_HOST` | `localhost` | Qdrant server hostname |
 | `QDRANT_PORT` | `6333` | Qdrant server port |
+| `QDRANT_HTTPS` | `false` | Connect to Qdrant over HTTPS, verifying the certificate against the public CA bundle (`certifi`, or `SSL_CERT_FILE` if set). Must match the server (see Troubleshooting) |
+| `QDRANT_CA_CERT` | *(unset)* | Path to a PEM CA certificate for verifying a Qdrant cert signed by a private CA. Implies `QDRANT_HTTPS` |
 | `COLLECTION_NAME` | `ue_videos` | Qdrant collection name |
 | `CHUNK_DURATION_SECONDS` | `120` | Target duration for transcript segments (seconds) |
 | `CHUNK_OVERLAP_SECONDS` | `15` | Overlap between transcript segments (seconds) |
@@ -258,6 +260,10 @@ docker compose up --build
 **"Connection refused" errors**
 - Ensure Qdrant and Ollama containers are running
 - Check network connectivity between containers
+
+**"illegal request line" from Qdrant**
+- The app is speaking plain HTTP to a port that answers in binary: Qdrant with TLS enabled, or the gRPC port (6334) instead of REST (6333)
+- For a TLS-enabled Qdrant set `QDRANT_HTTPS=true`. If its certificate is signed by a private CA, set `QDRANT_CA_CERT` instead (in Docker, mount the CA file, e.g. `-v /path/to/ca.pem:/certs/ca.pem:ro -e QDRANT_CA_CERT=/certs/ca.pem`)
 
 **GPU not detected**
 - Verify NVIDIA drivers and CUDA installation

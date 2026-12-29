@@ -17,6 +17,8 @@ _CONFIG_ENV_VARS = (
     "EMBEDDING_DIM",
     "QDRANT_PORT",
     "QDRANT_HOST",
+    "QDRANT_HTTPS",
+    "QDRANT_CA_CERT",
     "CHUNK_DURATION_SECONDS",
     "CHUNK_OVERLAP_SECONDS",
     "OLLAMA_BASE_URL",
@@ -136,3 +138,51 @@ def test_embedding_dim_zero_raises(monkeypatch):
 def test_config_error_is_value_error():
     import src.config as c
     assert issubclass(c.ConfigError, ValueError)
+
+
+# ── Qdrant TLS ────────────────────────────────────────────────────────────
+#
+# A Qdrant server that switched to TLS-only answers plain HTTP with a binary
+# TLS alert, which surfaces as "illegal request line" — these settings are the
+# only way to point the client at such a server.
+
+
+def test_qdrant_tls_off_by_default(monkeypatch):
+    c = reload_config(monkeypatch, clear_ambient=True)
+    assert c.QDRANT_HTTPS is False
+    assert c.QDRANT_CA_CERT is None
+
+
+@pytest.mark.parametrize("raw", ["true", "TRUE", "1", "yes", "on"])
+def test_qdrant_https_truthy(monkeypatch, raw):
+    c = reload_config(monkeypatch, clear_ambient=True, QDRANT_HTTPS=raw)
+    assert c.QDRANT_HTTPS is True
+
+
+@pytest.mark.parametrize("raw", ["false", "0", "no", "off", ""])
+def test_qdrant_https_falsy(monkeypatch, raw):
+    c = reload_config(monkeypatch, clear_ambient=True, QDRANT_HTTPS=raw)
+    assert c.QDRANT_HTTPS is False
+
+
+def test_qdrant_https_invalid_raises(monkeypatch):
+    with pytest.raises(ValueError) as exc:
+        reload_config(monkeypatch, QDRANT_HTTPS="maybe")
+    assert "QDRANT_HTTPS" in str(exc.value)
+    assert "maybe" in str(exc.value)
+
+
+def test_qdrant_ca_cert_implies_https(monkeypatch, tmp_path):
+    ca = tmp_path / "ca.pem"
+    ca.write_text("placeholder")
+    c = reload_config(monkeypatch, clear_ambient=True, QDRANT_CA_CERT=str(ca))
+    assert c.QDRANT_CA_CERT == ca
+    assert c.QDRANT_HTTPS is True
+
+
+def test_qdrant_ca_cert_missing_file_raises(monkeypatch, tmp_path):
+    missing = tmp_path / "nope.pem"
+    with pytest.raises(ValueError) as exc:
+        reload_config(monkeypatch, QDRANT_CA_CERT=str(missing))
+    assert "QDRANT_CA_CERT" in str(exc.value)
+    assert "nope.pem" in str(exc.value)

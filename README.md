@@ -126,6 +126,8 @@ All settings can be configured via environment variables. Create a `.env` file o
 | `COLLECTION_NAME` | `ue_videos` | Qdrant collection name |
 | `CHUNK_DURATION_SECONDS` | `120` | Target duration for transcript segments (seconds) |
 | `CHUNK_OVERLAP_SECONDS` | `15` | Overlap between transcript segments (seconds) |
+| `SERVE_SSL_CERTFILE` | *(unset)* | Path to a PEM certificate for `serve`. Setting it turns on HTTPS for the web server. Same as `--ssl-certfile` (see [Serving over HTTPS](#serving-over-https)) |
+| `SERVE_SSL_KEYFILE` | *(unset)* | Path to the PEM private key for `SERVE_SSL_CERTFILE`. Same as `--ssl-keyfile` |
 
 ## Usage
 
@@ -183,6 +185,36 @@ python main.py interactive
 python main.py serve --host 0.0.0.0 --port 8000
 ```
 
+#### Serving over HTTPS
+
+Give `serve` a certificate and it serves HTTPS instead of HTTP:
+
+```bash
+# Certificate and private key in separate PEM files
+python main.py serve --ssl-certfile /path/to/cert.pem --ssl-keyfile /path/to/key.pem
+
+# One PEM file that holds both the certificate and the key
+python main.py serve --ssl-certfile /path/to/combined.pem
+
+# Same thing with environment variables
+SERVE_SSL_CERTFILE=/path/to/cert.pem SERVE_SSL_KEYFILE=/path/to/key.pem python main.py serve
+```
+
+- The certificate file can also hold the intermediate chain: put the server certificate first and the intermediates after it.
+- Use an unencrypted key. With a passphrase-protected key, OpenSSL asks for the passphrase on the terminal at startup. Without a terminal, as in Docker, startup fails with `OSError: [Errno 22] Invalid argument`. To strip the passphrase, run `openssl pkey -in key.pem -out key-plain.pem`.
+- The port serves HTTPS only. A plain `http://` request to it gets an empty reply, not a redirect.
+- `--ssl-keyfile` on its own is rejected. Both paths are checked at startup, so a missing file fails right away.
+- `SERVE_SSL_CERTFILE` is a different variable from OpenSSL's `SSL_CERT_FILE`. `SSL_CERT_FILE` sets the CA bundle that outgoing connections, such as the one to Qdrant, trust. It does not set the certificate this server presents.
+
+To try it locally with a self-signed certificate (the browser warns about it until you trust it):
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
+  -keyout key.pem -out cert.pem -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+python main.py serve --ssl-certfile cert.pem --ssl-keyfile key.pem
+```
+
 ### Web Interface
 
 The web interface provides:
@@ -192,7 +224,7 @@ The web interface provides:
 - **Real-time Progress**: Live updates during video processing
 - **Statistics**: Overview of indexed videos and system status
 
-Access it at `http://localhost:8000` after starting the server.
+Access it at `http://localhost:8000` after starting the server, or at `https://localhost:8000` when it is [serving over HTTPS](#serving-over-https).
 
 ## Architecture
 
@@ -248,8 +280,31 @@ docker run --rm -p 8000:8000 --gpus all \
   -e OLLAMA_BASE_URL=http://ollama:11434 \
   --name ue-video-search ue-video-search
 
+# Run over HTTPS: mount the certificate and key, then point the env vars at them.
+# The image's default command picks them up, so no command override is needed.
+docker run --rm -p 8443:8000 --gpus all \
+  -v /path/to/certs:/certs:ro \
+  -e SERVE_SSL_CERTFILE=/certs/cert.pem \
+  -e SERVE_SSL_KEYFILE=/certs/key.pem \
+  -e QDRANT_HOST=qdrant \
+  -e OLLAMA_BASE_URL=http://ollama:11434 \
+  --name ue-video-search ue-video-search
+# → https://localhost:8443
+
 # Or use docker-compose for full stack
 docker compose up --build
+```
+
+For docker-compose, add the same mount and variables to the `app` service:
+
+```yaml
+  app:
+    volumes:
+      - app_data:/app/data
+      - /path/to/certs:/certs:ro
+    environment:
+      - SERVE_SSL_CERTFILE=/certs/cert.pem
+      - SERVE_SSL_KEYFILE=/certs/key.pem
 ```
 
 ### GPU Requirements

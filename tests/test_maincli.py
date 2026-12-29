@@ -227,3 +227,102 @@ def test_fetch_without_force_defaults_false(monkeypatch):
 
     assert result.exit_code == 0
     assert captured.get("force") is False
+
+
+# --- serve: optional HTTPS with a custom certificate ------------------------
+# `serve` imports uvicorn inside the function body, so patching `uvicorn.run`
+# captures the call without binding a socket.
+
+import uvicorn
+
+# Clear the env fallbacks so a developer's shell cannot leak into the tests.
+_NO_TLS_ENV = {"SERVE_SSL_CERTFILE": None, "SERVE_SSL_KEYFILE": None}
+
+
+def _invoke_serve(monkeypatch, args, env=None):
+    captured: dict = {}
+
+    def _run(app, **kwargs):
+        captured["app"] = app
+        captured.update(kwargs)
+
+    monkeypatch.setattr(uvicorn, "run", _run)
+    result = CliRunner().invoke(
+        cli_mod.cli, ["serve", *args], env={**_NO_TLS_ENV, **(env or {})}
+    )
+    return result, captured
+
+
+def _pem_files(tmp_path):
+    # Contents are irrelevant: uvicorn.run is stubbed, so only existence matters.
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    cert.write_text("cert")
+    key.write_text("key")
+    return str(cert), str(key)
+
+
+def test_serve_defaults_to_plain_http(monkeypatch):
+    result, captured = _invoke_serve(monkeypatch, [])
+
+    assert result.exit_code == 0, result.output
+    assert captured["ssl_certfile"] is None
+    assert captured["ssl_keyfile"] is None
+    assert "http://0.0.0.0:8000" in result.output
+
+
+def test_serve_passes_cert_and_key_to_uvicorn(monkeypatch, tmp_path):
+    cert, key = _pem_files(tmp_path)
+
+    result, captured = _invoke_serve(
+        monkeypatch, ["--ssl-certfile", cert, "--ssl-keyfile", key]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert captured["ssl_certfile"] == cert
+    assert captured["ssl_keyfile"] == key
+    assert "https://0.0.0.0:8000" in result.output
+
+
+def test_serve_reads_cert_and_key_from_env(monkeypatch, tmp_path):
+    # The Docker image's CMD passes no TLS flags, so env vars must suffice.
+    cert, key = _pem_files(tmp_path)
+
+    result, captured = _invoke_serve(
+        monkeypatch, [], env={"SERVE_SSL_CERTFILE": cert, "SERVE_SSL_KEYFILE": key}
+    )
+
+    assert result.exit_code == 0, result.output
+    assert captured["ssl_certfile"] == cert
+    assert captured["ssl_keyfile"] == key
+
+
+def test_serve_accepts_cert_without_separate_key(monkeypatch, tmp_path):
+    # A single PEM holding both the certificate and the private key.
+    cert, _ = _pem_files(tmp_path)
+
+    result, captured = _invoke_serve(monkeypatch, ["--ssl-certfile", cert])
+
+    assert result.exit_code == 0, result.output
+    assert captured["ssl_certfile"] == cert
+    assert captured["ssl_keyfile"] is None
+
+
+def test_serve_rejects_key_without_cert(monkeypatch, tmp_path):
+    _, key = _pem_files(tmp_path)
+
+    result, captured = _invoke_serve(monkeypatch, ["--ssl-keyfile", key])
+
+    assert result.exit_code == 2
+    assert "requires --ssl-certfile" in result.output
+    assert captured == {}
+
+
+def test_serve_rejects_missing_cert_file(monkeypatch, tmp_path):
+    result, captured = _invoke_serve(
+        monkeypatch, ["--ssl-certfile", str(tmp_path / "missing.pem")]
+    )
+
+    assert result.exit_code == 2
+    assert "does not exist" in result.output
+    assert captured == {}

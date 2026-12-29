@@ -201,12 +201,40 @@ def search(query: str, top_k: int) -> None:
 @cli.command()
 @click.option("--host", default="0.0.0.0", help="Bind address.")
 @click.option("--port", default=8000, help="Port to listen on.")
-def serve(host: str, port: int) -> None:
-    """Start the web application."""
+@click.option(
+    "--ssl-certfile",
+    envvar="SERVE_SSL_CERTFILE",
+    show_envvar=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="PEM certificate (optionally followed by its chain) to serve HTTPS with.",
+)
+@click.option(
+    "--ssl-keyfile",
+    envvar="SERVE_SSL_KEYFILE",
+    show_envvar=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="PEM private key for --ssl-certfile. Omit if the certificate file also contains the key.",
+)
+def serve(host: str, port: int, ssl_certfile: str | None, ssl_keyfile: str | None) -> None:
+    """Start the web application, over HTTPS when --ssl-certfile is given."""
     import uvicorn
 
-    console.print(f"[bold]Starting web server on {host}:{port}[/bold]")
-    uvicorn.run("src.webapp:app", host=host, port=port, reload=False)
+    if ssl_keyfile and not ssl_certfile:
+        # uvicorn treats a lone key as "TLS on" and then fails an internal assert.
+        raise click.UsageError(
+            "--ssl-keyfile (SERVE_SSL_KEYFILE) requires --ssl-certfile (SERVE_SSL_CERTFILE)."
+        )
+
+    scheme = "https" if ssl_certfile else "http"
+    console.print(f"[bold]Starting web server on {scheme}://{host}:{port}[/bold]")
+    uvicorn.run(
+        "src.webapp:app",
+        host=host,
+        port=port,
+        reload=False,
+        ssl_certfile=ssl_certfile,
+        ssl_keyfile=ssl_keyfile,
+    )
 
 
 @cli.command()

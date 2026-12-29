@@ -53,6 +53,10 @@ def _build_client() -> QdrantClient:
         # Handed to httpx as an SSLContext: httpx deprecated `verify=<path>`.
         # cafile replaces the default trust store, so only this CA is trusted.
         kwargs["verify"] = ssl.create_default_context(cafile=str(QDRANT_CA_CERT))
+        # qdrant-client's startup version check issues its own bare httpx.get
+        # that ignores `verify`, so against a private CA it always fails and
+        # just logs a misleading "Failed to obtain server version" warning.
+        kwargs["check_compatibility"] = False
     return QdrantClient(
         host=QDRANT_HOST,
         port=QDRANT_PORT,

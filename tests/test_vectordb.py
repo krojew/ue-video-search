@@ -298,8 +298,10 @@ def test_build_client_https_without_ca_uses_default_trust(monkeypatch):
     vectordb._build_client()
 
     assert calls[0]["https"] is True
-    # No verify override: httpx falls back to its default trust store.
+    # No verify override: httpx falls back to its default trust store, which
+    # the version check also uses, so it stays enabled.
     assert "verify" not in calls[0]
+    assert "check_compatibility" not in calls[0]
 
 
 def test_build_client_trusts_configured_ca(monkeypatch):
@@ -319,3 +321,5 @@ def test_build_client_trusts_configured_ca(monkeypatch):
     assert isinstance(ctx, ssl.SSLContext), "httpx deprecated verify=<path>"
     assert ctx.verify_mode == ssl.CERT_REQUIRED
     assert ctx.cert_store_stats()["x509_ca"] > 0, "CA bundle was not loaded"
+    # The version check ignores `verify` and can never succeed with a private CA.
+    assert calls[0]["check_compatibility"] is False

@@ -186,3 +186,51 @@ def test_qdrant_ca_cert_missing_file_raises(monkeypatch, tmp_path):
         reload_config(monkeypatch, QDRANT_CA_CERT=str(missing))
     assert "QDRANT_CA_CERT" in str(exc.value)
     assert "nope.pem" in str(exc.value)
+
+
+# ── yt-dlp request throttling ───────────────────────────────────────────────
+#
+# An unthrottled ingest issues hundreds of back-to-back requests and gets the
+# host IP served "Sign in to confirm you're not a bot" on EVERY subsequent
+# video — an IP-wide block that outlasts the run. These flags are the only
+# mitigation available without authenticating, so a silent regression to
+# zero-delay requests is a real outage, not a style nit.
+
+
+def test_throttle_args_include_request_sleep(monkeypatch):
+    """Metadata scrapes get --sleep-requests but not the download-only range."""
+    import src.config as config
+    monkeypatch.setattr(config, "YT_DLP_SLEEP_REQUESTS", 1.5)
+    args = config.yt_dlp_throttle_args()
+    assert args == ["--sleep-requests", "1.5"]
+    assert "--sleep-interval" not in args, (
+        "a metadata-only scrape must not pay the per-download pause"
+    )
+
+
+def test_throttle_args_include_download_range(monkeypatch):
+    """Media downloads additionally get the randomised sleep range."""
+    import src.config as config
+    monkeypatch.setattr(config, "YT_DLP_SLEEP_REQUESTS", 1.0)
+    monkeypatch.setattr(config, "YT_DLP_MIN_SLEEP_INTERVAL", 2.0)
+    monkeypatch.setattr(config, "YT_DLP_MAX_SLEEP_INTERVAL", 7.0)
+    args = config.yt_dlp_throttle_args(downloading=True)
+    assert args[:2] == ["--sleep-requests", "1.0"]
+    assert "--sleep-interval" in args and "2.0" in args
+    assert "--max-sleep-interval" in args and "7.0" in args
+
+
+def test_throttle_args_disabled_when_zero(monkeypatch):
+    """Zeroed settings emit no flags at all rather than explicit zeros."""
+    import src.config as config
+    monkeypatch.setattr(config, "YT_DLP_SLEEP_REQUESTS", 0.0)
+    monkeypatch.setattr(config, "YT_DLP_MIN_SLEEP_INTERVAL", 0.0)
+    monkeypatch.setattr(config, "YT_DLP_MAX_SLEEP_INTERVAL", 0.0)
+    assert config.yt_dlp_throttle_args(downloading=True) == []
+
+
+def test_throttling_is_on_by_default():
+    """Defaults must throttle: shipping zero delay is what caused the block."""
+    import src.config as config
+    assert config.YT_DLP_SLEEP_REQUESTS > 0
+    assert config.YT_DLP_MAX_SLEEP_INTERVAL > 0

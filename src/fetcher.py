@@ -20,6 +20,7 @@ from .config import (
     DATA_DIR,
     MAX_AGE_YEARS,
     MIN_DURATION_SECONDS,
+    yt_dlp_throttle_args,
 )
 
 
@@ -152,6 +153,7 @@ def _scrape_tab_entries(
             result = subprocess.run(
                 [
                     *yt_dlp_cmd,
+                    *yt_dlp_throttle_args(),
                     "--no-warnings",
                     "--flat-playlist",
                     "--dump-single-json",

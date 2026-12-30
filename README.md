@@ -113,6 +113,9 @@ All settings can be configured via environment variables. Create a `.env` file o
 | `CHANNEL_URL` | `https://www.youtube.com/unrealengine` | YouTube channel URL to fetch videos from |
 | `MAX_AGE_YEARS` | `3` | Only fetch videos from the last N years |
 | `MIN_DURATION_SECONDS` | `900` | Minimum video duration in seconds (15 minutes) |
+| `YT_DLP_SLEEP_REQUESTS` | `1.0` | Seconds to pause before each yt-dlp extraction request. Set to `0` to disable (see [YouTube rate limiting](#youtube-rate-limiting)) |
+| `YT_DLP_MIN_SLEEP_INTERVAL` | `1.0` | Lower bound of the randomised pause before each audio download (seconds) |
+| `YT_DLP_MAX_SLEEP_INTERVAL` | `5.0` | Upper bound of that pause. Must be >= `YT_DLP_MIN_SLEEP_INTERVAL`; set both to `0` to disable |
 | `WHISPER_MODEL` | `small` | Whisper model size (`tiny`/`base`/`small`/`medium`/`large`) |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
 | `EMBEDDING_MODEL` | `qwen3-embedding:0.6b` | Ollama embedding model name |
@@ -313,6 +316,18 @@ For docker-compose, add the same mount and variables to the `app` service:
 - `--gpus all` flag for GPU access
 
 ## Troubleshooting
+
+### YouTube rate limiting
+
+**"Sign in to confirm you're not a bot"**
+
+YouTube serves this to unauthenticated requests once an IP trips its rate heuristics. The block applies to the whole host IP, affects every video rather than one, and persists after the run that caused it.
+
+- It is **not** fixed by a JavaScript runtime, a different player client, or retrying immediately — all of those were tested and fail identically.
+- Failed videos stay retry-eligible, so a later run picks them up once the block lifts on its own.
+- To avoid re-tripping it, leave the `YT_DLP_SLEEP_*` delays at their defaults, or raise them on a connection that is blocked repeatedly. Note that the channel scrape runs under a 120s timeout, so a `YT_DLP_SLEEP_REQUESTS` above roughly 5s risks tabs being skipped.
+
+Cookie authentication (`--cookies`) is the only reliable way past the block, and is deliberately **not** supported: it would require handing over private YouTube credentials.
 
 ### Common Issues
 

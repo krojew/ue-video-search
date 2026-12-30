@@ -38,6 +38,30 @@ def _env_int(name, default, *, min_value=None, max_value=None):
     return value
 
 
+def _env_float(name, default, *, min_value=None, max_value=None):
+    """Read a float setting from the environment with clear error reporting.
+
+    Float rather than int because request throttling is tuned in fractions of
+    a second; otherwise identical in behaviour to ``_env_int``.
+    """
+    raw = os.environ.get(name, str(default))
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        raise ConfigError(
+            f"{name} must be a number, got {raw!r}."
+        ) from None
+    if min_value is not None and value < min_value:
+        raise ConfigError(
+            f"{name} must be >= {min_value}, got {value}."
+        )
+    if max_value is not None and value > max_value:
+        raise ConfigError(
+            f"{name} must be <= {max_value}, got {value}."
+        )
+    return value
+
+
 _TRUE_STRINGS = frozenset({"1", "true", "yes", "on"})
 _FALSE_STRINGS = frozenset({"0", "false", "no", "off"})
 
@@ -71,6 +95,32 @@ TRANSCRIPT_DIR = DATA_DIR / "transcripts"
 CHANNEL_URL = os.environ.get("CHANNEL_URL", "https://www.youtube.com/unrealengine")
 MAX_AGE_YEARS = _env_int("MAX_AGE_YEARS", 3, min_value=1)
 MIN_DURATION_SECONDS = _env_int("MIN_DURATION_SECONDS", 15 * 60, min_value=0)
+
+# ── yt-dlp request throttling ──────────────────────────
+# An unthrottled ingest issues hundreds of requests back-to-back, which trips
+# YouTube's rate heuristics and gets the host IP served "Sign in to confirm
+# you're not a bot" on EVERY subsequent video. That block is IP-wide and
+# outlasts the run, so the only lever available without authenticating is to
+# stay under the threshold in the first place.
+#
+# Defaults are deliberately conservative rather than zero: the cost is a few
+# seconds per video against a transcription step measured in minutes, so the
+# throughput hit is negligible next to re-running a blocked ingest.
+
+# Seconds to pause before each extraction request (yt-dlp --sleep-requests).
+# Applies to metadata/player API calls, which are what the heuristics count.
+YT_DLP_SLEEP_REQUESTS = _env_float("YT_DLP_SLEEP_REQUESTS", 1.0, min_value=0.0)
+
+# Random pause before each media download, drawn from this range
+# (yt-dlp --sleep-interval / --max-sleep-interval). Randomised because a fixed
+# cadence is itself a bot signal. Set both to 0 to disable.
+YT_DLP_MIN_SLEEP_INTERVAL = _env_float("YT_DLP_MIN_SLEEP_INTERVAL", 1.0, min_value=0.0)
+YT_DLP_MAX_SLEEP_INTERVAL = _env_float("YT_DLP_MAX_SLEEP_INTERVAL", 5.0, min_value=0.0)
+if YT_DLP_MAX_SLEEP_INTERVAL < YT_DLP_MIN_SLEEP_INTERVAL:
+    raise ConfigError(
+        f"YT_DLP_MAX_SLEEP_INTERVAL ({YT_DLP_MAX_SLEEP_INTERVAL}) must be >= "
+        f"YT_DLP_MIN_SLEEP_INTERVAL ({YT_DLP_MIN_SLEEP_INTERVAL})."
+    )
 
 # ── Whisper ────────────────────────────────────────────
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
@@ -146,3 +196,24 @@ if CHUNK_OVERLAP_SECONDS >= CHUNK_DURATION_SECONDS:
         f"CHUNK_OVERLAP_SECONDS ({CHUNK_OVERLAP_SECONDS}) must be less than "
         f"CHUNK_DURATION_SECONDS ({CHUNK_DURATION_SECONDS})."
     )
+
+
+def yt_dlp_throttle_args(*, downloading: bool = False) -> list[str]:
+    """Return yt-dlp rate-limiting flags for the current configuration.
+
+    ``downloading=True`` adds the per-download sleep range, which is only
+    meaningful for calls that actually transfer media — a metadata-only scrape
+    would otherwise pay the download pause for nothing.
+
+    Kept as a function rather than module-level constants so tests (and a
+    long-running server) can monkeypatch the settings without reimporting.
+    """
+    args: list[str] = []
+    if YT_DLP_SLEEP_REQUESTS > 0:
+        args += ["--sleep-requests", str(YT_DLP_SLEEP_REQUESTS)]
+    if downloading and YT_DLP_MAX_SLEEP_INTERVAL > 0:
+        args += [
+            "--sleep-interval", str(YT_DLP_MIN_SLEEP_INTERVAL),
+            "--max-sleep-interval", str(YT_DLP_MAX_SLEEP_INTERVAL),
+        ]
+    return args

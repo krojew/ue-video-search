@@ -24,6 +24,7 @@ from .config import (
     TRANSCRIBE_SLICE_SECONDS,
     TRANSCRIPT_DIR,
     WHISPER_MODEL,
+    yt_dlp_throttle_args,
 )
 
 # Sample rate Whisper expects; decoded slices are handed to the model directly
@@ -51,6 +52,7 @@ def download_audio(video_id: str, url: str) -> Path:
         subprocess.run(
             [
                 yt_dlp_bin,
+                *yt_dlp_throttle_args(downloading=True),
                 "--no-playlist",
                 "-x",
                 "--audio-format", "opus",

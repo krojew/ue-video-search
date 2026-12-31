@@ -148,11 +148,24 @@ def _probe_duration(audio_path: Path) -> float | None:
     size. A None result means we cannot tell how many slices are needed, and the
     caller falls back to a single whole-file pass.
     """
-    try:
-        with av.open(str(audio_path), metadata_errors="ignore") as container:
+    def _duration(**kwargs: Any) -> float | None:
+        with av.open(str(audio_path), **kwargs) as container:
             if container.duration is None:
                 return None
             return container.duration / av.time_base
+
+    try:
+        return _duration(metadata_errors="ignore")
+    except TypeError:
+        # PyAV 19 dropped the metadata_errors keyword. Falling through to the
+        # blanket `except Exception` below would return None, which silently
+        # disables slicing in process_video and puts the whole track back in
+        # memory (~8.7 GB for a 2h20m video — an OOM kill in a capped
+        # container). Retry without the keyword instead of degrading.
+        try:
+            return _duration()
+        except Exception:
+            return None
     except Exception:
         return None
 

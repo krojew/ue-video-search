@@ -94,6 +94,34 @@ def test_sse_status_handler_guards_json_parse():
     assert "try" in snippet and "JSON.parse" in snippet and "catch" in snippet
 
 
+def test_ingest_log_dedupes_on_message_seq():
+    """The ingest log must append only on a new message_seq.
+
+    Status snapshots are complete and `message` is sticky, so a counter-only
+    update re-sends the previous line; without the seq check every message is
+    logged twice.
+    """
+    assert "data.message_seq !== lastLoggedSeq" in _HTML
+    assert "lastLoggedSeq = data.message_seq" in _HTML
+
+
+def test_ingest_message_label_is_updated_outside_the_seq_guard():
+    """The live message label is not a log: it must mirror every snapshot.
+
+    startIngest() blanks it, so gating the assignment on message_seq can leave
+    it stuck empty when the first snapshot carries an already-logged seq.
+    """
+    idx = _HTML.find("if (data.message) ingestMessage.textContent = data.message;")
+    assert idx != -1, "ingestMessage must be assigned unconditionally on any message"
+    guard = _HTML.find("if (data.message && data.message_seq !== lastLoggedSeq)")
+    assert guard > idx, "the label assignment must come before (and outside) the log guard"
+
+
+def test_ingest_log_resets_when_the_server_seq_rewinds():
+    """message_seq lives in the server process; a restart rewinds it to 1."""
+    assert "data.message_seq < lastLoggedSeq" in _HTML
+
+
 def test_search_has_sequence_guard():
     """doSearch must use a monotonic sequence guard against stale responses."""
     assert "searchSeq" in _HTML

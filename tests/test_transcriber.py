@@ -343,6 +343,47 @@ def test_unknown_duration_falls_back_to_single_pass(monkeypatch):
     assert model.calls == ["/tmp/long.opus"]
 
 
+def test_probe_duration_retries_without_metadata_errors(monkeypatch):
+    """PyAV 19 dropped av.open(metadata_errors=...); retry, do not give up.
+
+    Returning None here silently disables slicing, which puts the whole track
+    plus its spectrogram back in memory (~8.7 GB for 2h20m) and OOM-kills a
+    memory-capped container. The TypeError must not be swallowed by the
+    blanket `except Exception`.
+    """
+    calls = []
+
+    class _Container:
+        duration = 90 * transcriber.av.time_base
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def _open(path, **kwargs):
+        calls.append(kwargs)
+        if "metadata_errors" in kwargs:
+            raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+        return _Container()
+
+    monkeypatch.setattr(transcriber.av, "open", _open)
+
+    assert transcriber._probe_duration(Path("/tmp/a.opus")) == 90
+    assert calls == [{"metadata_errors": "ignore"}, {}]
+
+
+def test_probe_duration_returns_none_on_a_real_failure(monkeypatch):
+    """A genuinely unreadable file still degrades to the single-pass path."""
+    def _open(path, **kwargs):
+        raise OSError("not a media file")
+
+    monkeypatch.setattr(transcriber.av, "open", _open)
+
+    assert transcriber._probe_duration(Path("/tmp/a.opus")) is None
+
+
 def test_decode_slice_requests_a_bounded_span_from_ffmpeg(monkeypatch):
     """_decode_slice must pass -ss/-t so ffmpeg never decodes the whole file."""
     monkeypatch.setattr(transcriber.shutil, "which", lambda name: "/usr/bin/ffmpeg")

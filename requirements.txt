@@ -5,6 +5,10 @@ faster-whisper>=1.1.0
 # probe duration and hand decoded slices to the model.
 # PyAV 19 dropped av.open(metadata_errors=...), which faster-whisper 1.2.1 still
 # passes in its decode_audio; keep the pin until upstream drops the kwarg.
+# src/transcriber.py:_probe_duration passes it too, but copes on its own, so
+# faster-whisper is what actually forces the ceiling. If a future
+# faster-whisper requires av>=19, pip will quietly backtrack faster-whisper to
+# an ancient release rather than fail — drop this pin instead.
 av>=11.0.0,<19
 numpy>=1.24.0
 qdrant-client>=1.9.0

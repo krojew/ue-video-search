@@ -656,13 +656,23 @@
     const pct = data.total > 0 ? (data.completed / data.total * 100) : 0;
     progressBar.style.width = pct + '%';
 
+    // The one-line "current message" label always mirrors the latest snapshot:
+    // it is a live value, not a log, and startIngest() blanks it, so skipping
+    // the assignment for a re-emitted message can leave it stuck empty.
+    if (data.message) ingestMessage.textContent = data.message;
+
+    // message_seq lives in the server process, so a server restart rewinds it.
+    // A seq below our high-water mark therefore means "new server run", not
+    // "already logged"; forget the mark instead of swallowing every line up to
+    // it (and silently dropping the one that lands exactly on it).
+    if (lastLoggedSeq !== null && data.message_seq < lastLoggedSeq) lastLoggedSeq = null;
+
     // Every status change re-emits the full snapshot, and `message` is sticky,
     // so an update that only moves a counter carries the previous message
     // again. Log a line only when the server says this is a *new* message
     // (message_seq), otherwise each one appears twice in the log.
     if (data.message && data.message_seq !== lastLoggedSeq) {
       lastLoggedSeq = data.message_seq;
-      ingestMessage.textContent = data.message;
       const div = document.createElement('div');
       div.className = data.phase === 'error' ? 'log-err' : (data.message.startsWith('Indexed') ? 'log-ok' : 'log-info');
       div.textContent = data.message;

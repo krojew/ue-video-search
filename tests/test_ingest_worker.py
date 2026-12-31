@@ -94,6 +94,45 @@ def test_bug1_incremental_retries_cached_video_missing_from_index(monkeypatch):
     assert saved, "merged video list should still be saved"
 
 
+def test_start_ingest_leaves_terminal_phase_before_returning(monkeypatch):
+    """The snapshot must be non-terminal by the time the POST responds.
+
+    The browser subscribes to /api/ingest/stream right after the POST, and
+    _ingest_event_generator closes the stream immediately when the snapshot it
+    reads still says done/error. Racing the worker thread's own reset would
+    leave the UI on the previous run's result with a dead stream.
+    """
+    class FakeThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass  # the worker never runs, so only start_ingest can set the phase
+
+    monkeypatch.setattr(w.threading, "Thread", FakeThread)
+    monkeypatch.setattr(w, "_run_ingest", lambda *a, **k: None)
+
+    w._status = w.IngestStatus(phase=w.IngestPhase.DONE, message="Ingest complete.")
+    assert w.start_ingest(object(), incremental=True) is True
+    assert w.get_status()["phase"] == w.IngestPhase.FETCHING.value
+
+
+def test_start_ingest_restores_phase_when_the_thread_fails_to_start(monkeypatch):
+    """A thread that never launches must not strand the UI on 'Fetching...'."""
+    class ExplodingThread:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(w.threading, "Thread", ExplodingThread)
+
+    w._status = w.IngestStatus(phase=w.IngestPhase.DONE, message="Ingest complete.")
+    with pytest.raises(RuntimeError):
+        w.start_ingest(object(), incremental=True)
+
+    assert w.is_running() is False
+    assert w.get_status()["phase"] == w.IngestPhase.DONE.value
+
+
 def test_bug3_start_ingest_is_not_double_started(monkeypatch):
     """Two rapid start_ingest calls must start exactly one worker thread."""
     started = []

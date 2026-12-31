@@ -138,8 +138,11 @@ def _update_status(*, inc: dict[str, int] | None = None, **fields: Any) -> None:
     (read-modify-write) to counter fields under the same lock.
     """
     with _lock:
-        if "message" in fields:
-            fields.setdefault("message_seq", _next_message_seq())
+        # Only mint an id when one is actually needed: setdefault would
+        # evaluate (and so consume) a fresh id even when the caller supplied
+        # its own message_seq.
+        if "message" in fields and "message_seq" not in fields:
+            fields["message_seq"] = _next_message_seq()
         for key, value in fields.items():
             setattr(_status, key, value)
         if inc:
@@ -274,7 +277,20 @@ def _run_ingest(
             to_process = videos
             skipped = 0
 
-        _update_status(skipped=skipped, total=len(to_process))
+        # Say this out loud: with `incremental` the candidate pool is the whole
+        # merged list diffed against Qdrant, so "Found 0 new video(s)" is
+        # routinely followed by real work (previously cached videos that never
+        # made it into the index). Without this line the log jumps straight
+        # from "0 new" to "Loading Whisper model" and looks broken. Mirrors the
+        # CLI's "Skipping N already-indexed video(s)".
+        _update_status(
+            skipped=skipped,
+            total=len(to_process),
+            message=(
+                f"{len(to_process)} video(s) to process "
+                f"({skipped} already indexed)."
+            ),
+        )
 
         if not to_process:
             _update_status(
@@ -409,6 +425,14 @@ def start_ingest(
         if _running:
             return False
         _running = True
+        # Leave the terminal phase behind *before* this call returns. The web
+        # client subscribes to /api/ingest/stream as soon as the POST responds,
+        # and _ingest_event_generator closes the stream straight away when the
+        # snapshot it reads still says done/error. The worker thread resets the
+        # rest of the status when it gets going, but racing it would leave the
+        # UI showing the previous run's result on a dead stream.
+        previous_phase = _status.phase
+        _status.phase = IngestPhase.FETCHING
     _event_loop = loop
     # Construct AND start the thread inside the try: if Thread.__init__ raises
     # (e.g. resource exhaustion) the reservation must still be rolled back,
@@ -421,8 +445,10 @@ def start_ingest(
         )
         t.start()
     except Exception:
-        # Roll back the reservation if the thread never actually launched.
+        # Roll back the reservation (and the phase) if the thread never
+        # actually launched, otherwise the UI is stuck on "Fetching...".
         with _lock:
             _running = False
+            _status.phase = previous_phase
         raise
     return True

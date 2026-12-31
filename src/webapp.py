@@ -27,7 +27,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     close_client()
 
 
-app = FastAPI(title="UE Video Search", version="2.2.0", lifespan=lifespan)
+app = FastAPI(title="UE Video Search", version="2.2.1", lifespan=lifespan)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 

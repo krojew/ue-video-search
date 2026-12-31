@@ -636,6 +636,10 @@
     error: 'Error',
   };
 
+  // message_seq of the last line appended to the log; null means "nothing
+  // logged yet in this page session", so the first snapshot still prints.
+  let lastLoggedSeq = null;
+
   function updateIngestUI(data) {
     phaseLabel.textContent = phaseLabels[data.phase] || data.phase;
 
@@ -652,7 +656,12 @@
     const pct = data.total > 0 ? (data.completed / data.total * 100) : 0;
     progressBar.style.width = pct + '%';
 
-    if (data.message) {
+    // Every status change re-emits the full snapshot, and `message` is sticky,
+    // so an update that only moves a counter carries the previous message
+    // again. Log a line only when the server says this is a *new* message
+    // (message_seq), otherwise each one appears twice in the log.
+    if (data.message && data.message_seq !== lastLoggedSeq) {
+      lastLoggedSeq = data.message_seq;
       ingestMessage.textContent = data.message;
       const div = document.createElement('div');
       div.className = data.phase === 'error' ? 'log-err' : (data.message.startsWith('Indexed') ? 'log-ok' : 'log-info');

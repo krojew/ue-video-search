@@ -216,7 +216,34 @@ _EXPECTED_STATUS_KEYS = {
     "current_video",
     "message",
     "new_videos_found",
+    "message_seq",
 }
+
+
+def test_message_seq_only_advances_when_a_message_is_set():
+    """A counter-only update re-emits the sticky message with the SAME seq.
+
+    The web UI appends a log line per *new* message; without a stable seq the
+    re-emitted snapshot would duplicate every line (e.g. "Found 0 new
+    video(s)" printed again by the following skipped/total update).
+    """
+    w._status = w.IngestStatus()
+    w._update_status(message="Loading Whisper model (small) on cuda...")
+    first = w.get_status()
+    assert first["message_seq"] > 0
+
+    w._update_status(phase=w.IngestPhase.PROCESSING)
+    second = w.get_status()
+    assert second["message"] == first["message"]
+    assert second["message_seq"] == first["message_seq"], "counter-only update must not look like a new line"
+
+    w._update_status(message="Processing: a video")
+    third = w.get_status()
+    assert third["message_seq"] > first["message_seq"]
+
+    # Identical text sent twice is two real lines, so the seq must still move.
+    w._update_status(message="Processing: a video")
+    assert w.get_status()["message_seq"] > third["message_seq"]
 
 
 def test_bug4_update_status_is_atomic_and_complete(monkeypatch):

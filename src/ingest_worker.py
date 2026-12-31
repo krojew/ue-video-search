@@ -50,6 +50,12 @@ class IngestStatus:
     current_video: str = ""
     message: str = ""
     new_videos_found: int = 0
+    # Monotonic id of the current ``message``, bumped only when a message is
+    # actually set. Every status change re-emits the whole snapshot, including
+    # the sticky previous message, so consumers that keep a log (the web UI)
+    # need this to tell "a new line" from "the same line, re-sent because a
+    # counter moved". Never reset, so ids stay unique across runs.
+    message_seq: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -61,6 +67,7 @@ class IngestStatus:
             "current_video": self.current_video,
             "message": self.message,
             "new_videos_found": self.new_videos_found,
+            "message_seq": self.message_seq,
         }
 
 
@@ -71,6 +78,14 @@ _event_queues: list[asyncio.Queue] = []
 _event_loop: asyncio.AbstractEventLoop | None = None
 _running = False
 _QUEUE_MAXSIZE = 8
+_message_seq = 0
+
+
+def _next_message_seq() -> int:
+    """Return the next message id. Caller MUST hold ``_lock``."""
+    global _message_seq
+    _message_seq += 1
+    return _message_seq
 
 
 def get_status() -> dict[str, Any]:
@@ -123,6 +138,8 @@ def _update_status(*, inc: dict[str, int] | None = None, **fields: Any) -> None:
     (read-modify-write) to counter fields under the same lock.
     """
     with _lock:
+        if "message" in fields:
+            fields.setdefault("message_seq", _next_message_seq())
         for key, value in fields.items():
             setattr(_status, key, value)
         if inc:
@@ -184,6 +201,7 @@ def _run_ingest(
         _status = IngestStatus(
             phase=IngestPhase.FETCHING,
             message="Fetching video list from YouTube...",
+            message_seq=_next_message_seq(),
         )
         _emit_locked(_status.to_dict())
 
